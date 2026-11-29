@@ -49,5 +49,11 @@ func catalog() []Detector {
 			Pattern:   regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}`),
 			DefaultOn: true,
 		},
+		{
+			Name:      "credit_card",
+			Pattern:   regexp.MustCompile(`\b(?:\d[ -]?){12,18}\d\b`),
+			Validate:  plausibleCard,
+			DefaultOn: true,
+		},
 	}
 }

@@ -14,3 +14,24 @@ func plausibleSecret(v string) bool {
 	}
 	return strings.Trim(v, v[:1]) != ""
 }
+
+// onlyDigits drops separators from a candidate number.
+func onlyDigits(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// plausibleCard accepts 13-19 digit numbers that start with a major issuer
+// digit and pass the Luhn checksum.
+func plausibleCard(v string) bool {
+	d := onlyDigits(v)
+	if len(d) < 13 || len(d) > 19 || d[0] < '3' || d[0] > '6' {
+		return false
+	}
+	return luhn(d)
+}
