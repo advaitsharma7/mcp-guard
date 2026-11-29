@@ -1,0 +1,15 @@
+# build output
+/bin/
+/mcp-guard
+/mcp-guard-keygen
+/demo-mcp-server
+*.test
+*.out
+
+# local state: never commit keys, audit logs or env files
+*.pem
+*.key
+*.jsonl
+*.log
+.env
+.env.*
