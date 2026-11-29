@@ -82,6 +82,12 @@ func secretMatches(known bool, wantHex, secret string) bool {
 	return match && known
 }
 
+func jsonEncode(w http.ResponseWriter, v any) error {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(v)
+}
+
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
