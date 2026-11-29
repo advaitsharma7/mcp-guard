@@ -1,0 +1,22 @@
+{
+  "listen": "127.0.0.1:8080",
+  "issuer": "https://mcp-gateway.internal.example",
+  "signing_key_path": "/etc/mcp-guard/signing-key.pem",
+  "token_ttl_seconds": 120,
+  "max_body_bytes": 1048576,
+  "upstream_timeout_seconds": 15,
+  "upstreams": {
+    "docs": { "url": "https://docs-mcp.internal.example/mcp" }
+  },
+  "clients": [
+    {
+      "client_id": "support-bot",
+      "client_secret_sha256": "a0e35a4721bdd123b552f24754e2522dfe08e45cd9be5847ec989aa8c4646239",
+      "scopes": ["tools:docs/search_*", "tools:docs/read_*"]
+    }
+  ],
+  "detectors": { "enable": ["ipv4"] },
+  "injection": { "mode": "block", "threshold": 4 },
+  "rate_limit": { "requests_per_second": 2, "burst": 5 },
+  "audit": { "path": "/var/log/mcp-guard/audit.jsonl", "fsync": true }
+}
