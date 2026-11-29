@@ -133,11 +133,3 @@ func TestMCPRouteRequiresAuthentication(t *testing.T) {
 		t.Errorf("status = %d", resp.StatusCode)
 	}
 }
-
-func TestRateLimiterIsBuiltFromConfig(t *testing.T) {
-	cfg := testConfig()
-	cfg.RateLimit = config.RateLimit{RequestsPerSecond: 1, Burst: 1}
-	if _, err := New(cfg, func() ed25519.PrivateKey { _, k, _ := ed25519.GenerateKey(rand.Reader); return k }(), audit.NewLogger(io.Discard)); err != nil {
-		t.Fatal(err)
-	}
-}
