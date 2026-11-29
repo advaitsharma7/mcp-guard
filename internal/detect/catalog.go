@@ -21,5 +21,10 @@ func catalog() []Detector {
 			Pattern:   regexp.MustCompile(`\b(?:gh[pousr]_[A-Za-z0-9]{36,255}|github_pat_[A-Za-z0-9_]{22,255})`),
 			DefaultOn: true,
 		},
+		{
+			Name:      "slack_token",
+			Pattern:   regexp.MustCompile(`\bxox[abprs]-[A-Za-z0-9-]{10,}`),
+			DefaultOn: true,
+		},
 	}
 }
