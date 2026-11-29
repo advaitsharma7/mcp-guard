@@ -55,5 +55,11 @@ func catalog() []Detector {
 			Validate:  plausibleCard,
 			DefaultOn: true,
 		},
+		{
+			Name:      "us_ssn",
+			Pattern:   regexp.MustCompile(`\b\d{3}-\d{2}-\d{4}\b`),
+			Validate:  plausibleSSN,
+			DefaultOn: true,
+		},
 	}
 }

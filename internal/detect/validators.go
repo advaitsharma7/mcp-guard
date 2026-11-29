@@ -35,3 +35,13 @@ func plausibleCard(v string) bool {
 	}
 	return luhn(d)
 }
+
+// plausibleSSN rejects number ranges the SSA never issues.
+func plausibleSSN(v string) bool {
+	d := onlyDigits(v)
+	if len(d) != 9 {
+		return false
+	}
+	area, group, serial := d[:3], d[3:5], d[5:]
+	return area != "000" && area != "666" && area[0] != '9' && group != "00" && serial != "0000"
+}
