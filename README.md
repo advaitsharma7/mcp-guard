@@ -257,3 +257,36 @@ Read these before relying on it.
 - Upstream HTTP redirects are not followed.
 - The Streamable HTTP and MCP details here follow the 2025 revisions of the specification as I understand them. The gateway has been tested against the bundled demo server and unit-level stubs, not against a range of real MCP servers or clients.
 - This has not been security reviewed or load tested. The only performance numbers below are microbenchmarks.
+
+## Testing and performance
+
+```sh
+go test ./...            # unit, example and end-to-end tests
+go test -race ./...      # same, with the race detector (also run in CI)
+go vet ./...
+go test -run '^$' -bench . -benchmem ./internal/...
+```
+
+There are 264 top-level test functions (619 counting table-driven subtests; counted with `go test -v ./... | grep -c -- '--- PASS'`). The end-to-end test in `internal/server` starts the demo upstream and the gateway on `httptest` servers, obtains a token over the real `/token` endpoint, verifies it against `/.well-known/jwks.json`, and checks that secrets never reach the client or the audit file, for both JSON and SSE upstreams. `examples/quickstart.sh` runs the README quickstart against the built binaries.
+
+Fuzz targets (Go native fuzzing) cover the redactor (`FuzzRedact`), the detector prefilters (`FuzzHintsMatchUnfiltered`, `FuzzPrefiltersMatchUnfiltered`, which check that the prefilters never change the result), the injection scanner (`FuzzScanAndStrip`), the JWT verifier (`FuzzVerify`), the SSE reader (`FuzzReader`) and the scope rule parser (`FuzzParse`). Run one with, for example:
+
+```sh
+go test -run '^$' -fuzz FuzzReader -fuzztime 30s ./internal/sse
+```
+
+Fuzzing found three bugs that are fixed and covered by regression tests: adjacent card-like digit runs in the redactor, empty events dispatched by the SSE reader, and JWT signature malleability through non-canonical base64.
+
+### Benchmarks
+
+Measured on a 2-vCPU Intel Xeon @ 2.30GHz, Go 1.24.7, linux/amd64, with the `go test -bench` command above. They are single-run microbenchmarks of the detection code, not of the whole gateway, and say nothing about throughput under load.
+
+| Benchmark | Time per op | Throughput |
+| --- | --- | --- |
+| Redact 1 KB of text with no secrets | 11 µs | 87 MB/s |
+| Redact 1 KB of text containing secrets | 214 µs | 4.2 MB/s |
+| Redact a nested JSON value | 6.5 µs | |
+| Injection scan, 4 KB benign text | 111 µs | 36 MB/s |
+| Injection scan, text containing an attack | 225 µs | 6.7 MB/s |
+
+Most traffic contains no secrets, which is why each detector has a cheap prefilter that skips its regular expression when the text cannot match. Before the prefilters were added, the clean 1 KB case measured 260 µs and the benign 4 KB scan 1.18 ms on the same machine.
