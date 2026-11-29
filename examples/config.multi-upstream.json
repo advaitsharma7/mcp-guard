@@ -1,0 +1,36 @@
+{
+  "listen": "127.0.0.1:8080",
+  "issuer": "https://mcp-gateway.internal.example",
+  "signing_key_path": "/etc/mcp-guard/signing-key.pem",
+  "upstreams": {
+    "github": {
+      "url": "https://github-mcp.internal.example/mcp",
+      "bearer_token_env": "GITHUB_MCP_TOKEN"
+    },
+    "jira": {
+      "url": "https://jira-mcp.internal.example/mcp",
+      "bearer_token_env": "JIRA_MCP_TOKEN"
+    }
+  },
+  "clients": [
+    {
+      "client_id": "triage-agent",
+      "client_secret_sha256": "a0e35a4721bdd123b552f24754e2522dfe08e45cd9be5847ec989aa8c4646239",
+      "scopes": [
+        "tools:github/list_*",
+        "tools:github/get_*",
+        "tools:github/create_issue",
+        "tools:jira/*",
+        "deny:jira/delete_*"
+      ]
+    },
+    {
+      "client_id": "docs-indexer",
+      "client_secret_sha256": "75eed7de7b6df109d97c3b065b9d4d725367d96cba4127c7b14b34ff2584aca0",
+      "scopes": ["tools:github/get_file_contents"],
+      "allowed_methods": ["initialize", "ping", "notifications/*", "tools/list", "tools/call", "resources/*"]
+    }
+  ],
+  "detectors": { "disable": ["us_phone"] },
+  "audit": { "path": "audit.jsonl" }
+}
