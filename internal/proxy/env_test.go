@@ -17,6 +17,7 @@ import (
 	"github.com/advaitsharma7/mcp-guard/internal/demo"
 	"github.com/advaitsharma7/mcp-guard/internal/detect"
 	"github.com/advaitsharma7/mcp-guard/internal/inject"
+	"github.com/advaitsharma7/mcp-guard/internal/ratelimit"
 	"github.com/advaitsharma7/mcp-guard/internal/token"
 )
 
@@ -42,6 +43,7 @@ type envOptions struct {
 	// handler replaces the demo server as the upstream, to test how the
 	// gateway treats misbehaving upstreams.
 	handler http.Handler
+	limiter *ratelimit.Limiter
 }
 
 func hashSecret(s string) string {
@@ -93,7 +95,8 @@ func newEnv(t *testing.T, o envOptions) *env {
 	}
 	p, err := New(Options{
 		Config: cfg, Verifier: e.tokens.Verifier(), Redactor: red,
-		Guard: inject.Guard{Mode: inject.Mode(cfg.Injection.Mode), Threshold: cfg.Injection.Threshold},
+		Guard:   inject.Guard{Mode: inject.Mode(cfg.Injection.Mode), Threshold: cfg.Injection.Threshold},
+		Limiter: o.limiter,
 	})
 	if err != nil {
 		t.Fatal(err)

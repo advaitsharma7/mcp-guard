@@ -44,6 +44,7 @@ type exchange struct {
 const (
 	msgMethodForbidden = "forbidden: method not permitted for this client"
 	msgToolForbidden   = "forbidden: tool not permitted for this client"
+	msgRateLimited     = "rate limit exceeded: too many tool calls"
 )
 
 // handlePost applies policy to a JSON-RPC POST, forwards what is allowed and
@@ -137,6 +138,10 @@ func (ex *exchange) admitToolCall(m *jsonrpc.Message, c *call) bool {
 	c.tool = params.Name
 	if !ex.pr.Scopes.Allows(ex.up.name, params.Name) {
 		ex.reject(m, jsonrpc.CodeForbidden, msgToolForbidden)
+		return false
+	}
+	if ex.p.Limiter != nil && !ex.p.Limiter.Allow(ex.pr.ClientID) {
+		ex.reject(m, jsonrpc.CodeRateLimited, msgRateLimited)
 		return false
 	}
 	return ex.redactArguments(m, c)
