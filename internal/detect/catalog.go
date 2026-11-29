@@ -67,5 +67,9 @@ func catalog() []Detector {
 			Validate:  plausiblePhone,
 			DefaultOn: true,
 		},
+		{
+			Name:    "ipv4",
+			Pattern: regexp.MustCompile(`\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\b`),
+		},
 	}
 }
