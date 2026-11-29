@@ -31,5 +31,11 @@ func catalog() []Detector {
 			Pattern:   regexp.MustCompile(`\b(?:AKIA|ASIA|AGPA|AIDA|AROA)[A-Z0-9]{16}\b`),
 			DefaultOn: true,
 		},
+		{
+			Name:       "aws_secret_key",
+			Pattern:    regexp.MustCompile(`(?i)aws_?secret(?:_?access)?(?:_?key)?["']?\s*[:=]\s*["']?([A-Za-z0-9/+=]{40})`),
+			ValueGroup: 1,
+			DefaultOn:  true,
+		},
 	}
 }
