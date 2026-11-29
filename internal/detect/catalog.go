@@ -11,5 +11,10 @@ func catalog() []Detector {
 			Pattern:   regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----`),
 			DefaultOn: true,
 		},
+		{
+			Name:      "jwt",
+			Pattern:   regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}`),
+			DefaultOn: true,
+		},
 	}
 }
