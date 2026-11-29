@@ -16,5 +16,10 @@ func catalog() []Detector {
 			Pattern:   regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}`),
 			DefaultOn: true,
 		},
+		{
+			Name:      "github_token",
+			Pattern:   regexp.MustCompile(`\b(?:gh[pousr]_[A-Za-z0-9]{36,255}|github_pat_[A-Za-z0-9_]{22,255})`),
+			DefaultOn: true,
+		},
 	}
 }
