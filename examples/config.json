@@ -1,0 +1,25 @@
+{
+  "listen": "127.0.0.1:8080",
+  "issuer": "http://127.0.0.1:8080",
+  "audience": "mcp-guard",
+  "signing_key_path": "dev-key.pem",
+  "token_ttl_seconds": 300,
+  "upstreams": {
+    "demo": { "url": "http://127.0.0.1:9000/mcp" }
+  },
+  "clients": [
+    {
+      "client_id": "reader-agent",
+      "client_secret_sha256": "75eed7de7b6df109d97c3b065b9d4d725367d96cba4127c7b14b34ff2584aca0",
+      "scopes": ["tools:demo/search_docs", "tools:demo/read_ticket"]
+    },
+    {
+      "client_id": "admin-agent",
+      "client_secret_sha256": "bba62272949dc8ca1b1782eeceeb864e0e7a036a6abf18d29966e4518312aff4",
+      "scopes": ["tools:demo/*", "deny:demo/delete_repo"]
+    }
+  ],
+  "injection": { "mode": "flag", "threshold": 5 },
+  "rate_limit": { "requests_per_second": 5, "burst": 10 },
+  "audit": { "path": "audit.jsonl" }
+}
