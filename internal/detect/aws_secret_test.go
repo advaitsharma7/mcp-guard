@@ -12,7 +12,7 @@ func TestAWSSecretKey(t *testing.T) {
 		{"json style", `"aws_secret": "` + secret + `"`, `"aws_secret": "[REDACTED:aws_secret_key]"`},
 		{"colon style", "aws_secret_key: " + secret, "aws_secret_key: [REDACTED:aws_secret_key]"},
 		{"40 chars without the label untouched", "checksum=" + secret, "checksum=" + secret},
-		{"wrong length untouched", "aws_secret=abc123", "aws_secret=abc123"},
+		{"wrong length falls through to generic", "aws_secret=abc123", "aws_secret=[REDACTED:generic_secret]"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

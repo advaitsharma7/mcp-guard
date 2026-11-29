@@ -37,5 +37,12 @@ func catalog() []Detector {
 			ValueGroup: 1,
 			DefaultOn:  true,
 		},
+		{
+			Name:       "generic_secret",
+			Pattern:    regexp.MustCompile(`(?i)(?:api[_-]?key|secret|password|passwd|token)["']?\s*[:=]\s*["']?([^\s"',;&]{6,})`),
+			ValueGroup: 1,
+			Validate:   plausibleSecret,
+			DefaultOn:  true,
+		},
 	}
 }
