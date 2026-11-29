@@ -44,5 +44,10 @@ func catalog() []Detector {
 			Validate:   plausibleSecret,
 			DefaultOn:  true,
 		},
+		{
+			Name:      "email",
+			Pattern:   regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}`),
+			DefaultOn: true,
+		},
 	}
 }
