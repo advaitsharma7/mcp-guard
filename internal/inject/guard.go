@@ -26,6 +26,8 @@ type Outcome struct {
 	Stripped int
 	// Flagged is true when the score reached the threshold.
 	Flagged bool
+	// Blocked is true when block mode replaced the result.
+	Blocked bool
 }
 
 // textRef points at one string inside a result so it can be rewritten.
@@ -79,7 +81,11 @@ func (g Guard) Process(result map[string]any) (map[string]any, Outcome) {
 		ref.holder[ref.key] = cleaned
 	}
 	out.Flagged = out.Score >= g.Threshold
-	if out.Flagged && g.Mode == ModeFlag {
+	switch {
+	case out.Flagged && g.Mode == ModeBlock:
+		out.Blocked = true
+		result = blockedResult(out.Signals)
+	case out.Flagged:
 		result = prependWarning(result, out.Signals)
 	}
 	return result, out
@@ -95,4 +101,16 @@ func prependWarning(result map[string]any, signals []string) map[string]any {
 	content, _ := result["content"].([]any)
 	result["content"] = append([]any{warning}, content...)
 	return result
+}
+
+// blockedResult is the error result that replaces a withheld tool result.
+func blockedResult(signals []string) map[string]any {
+	return map[string]any{
+		"isError": true,
+		"content": []any{map[string]any{
+			"type": "text",
+			"text": "[mcp-guard] This tool result was withheld because it contains text that looks like instructions to the AI (signals: " +
+				strings.Join(signals, ", ") + ").",
+		}},
+	}
 }
