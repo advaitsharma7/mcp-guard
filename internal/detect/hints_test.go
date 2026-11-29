@@ -5,25 +5,6 @@ import (
 	"testing"
 )
 
-func TestIndexFold(t *testing.T) {
-	tests := []struct {
-		s, sub string
-		want   int
-	}{
-		{"hello AWS world", "aws", 6},
-		{"Aws", "aws", 0},
-		{"no match here", "aws", -1},
-		{"", "aws", -1},
-		{"aw", "aws", -1},
-		{"xxPassWord", "password", 2},
-	}
-	for _, tc := range tests {
-		if got := indexFold(tc.s, tc.sub); got != tc.want {
-			t.Errorf("indexFold(%q,%q) = %d, want %d", tc.s, tc.sub, got, tc.want)
-		}
-	}
-}
-
 func TestAtLeastDigits(t *testing.T) {
 	h := atLeastDigits(3)
 	for in, want := range map[string]bool{"": false, "12": false, "1a2b": false, "123": true, "a1b2c3": true} {

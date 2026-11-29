@@ -1,6 +1,10 @@
 package detect
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/advaitsharma7/mcp-guard/internal/textutil"
+)
 
 // The helpers below build Detector.Hint functions. Go's regexp engine scans
 // every byte of the input for every pattern, which dominates the cost on
@@ -20,38 +24,9 @@ func hasAny(subs ...string) func(string) bool {
 	}
 }
 
-// hasAnyFold is hasAny for ASCII substrings, ignoring case.
+// hasAnyFold is hasAny for lower-case ASCII substrings, ignoring case.
 func hasAnyFold(subs ...string) func(string) bool {
-	return func(s string) bool {
-		for _, sub := range subs {
-			if indexFold(s, sub) >= 0 {
-				return true
-			}
-		}
-		return false
-	}
-}
-
-// indexFold returns the index of the first ASCII case-insensitive occurrence of
-// sub (which must be lower case) in s, or -1, without allocating.
-func indexFold(s, sub string) int {
-	n := len(sub)
-	for i := 0; i+n <= len(s); i++ {
-		j := 0
-		for ; j < n; j++ {
-			c := s[i+j]
-			if 'A' <= c && c <= 'Z' {
-				c += 'a' - 'A'
-			}
-			if c != sub[j] {
-				break
-			}
-		}
-		if j == n {
-			return i
-		}
-	}
-	return -1
+	return func(s string) bool { return textutil.ContainsAnyFold(s, subs...) }
 }
 
 // atLeastDigits reports whether s has at least n ASCII digits.
