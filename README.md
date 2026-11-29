@@ -232,3 +232,28 @@ Invisible characters (tag block, U+200B/2060/FEFF, bidi overrides) are always st
 - **Heuristics, not a model.** Redaction is regular expressions plus validators (Luhn, SSA ranges, NANP rules) to keep false positives down; injection scoring is a transparent weighted sum. Both are cheap, deterministic and explainable in an audit log, and both have limits (below). Each detector and phrase pattern also carries a cheap prefilter; differential tests and fuzzing check that the prefilters never change a result.
 - **Flag by default, block on request.** Blocking breaks legitimate tool output that merely quotes attack phrases, so the default keeps the data and warns.
 - **No retries or load balancing.** One upstream URL per name. Anything smarter belongs in a dedicated proxy in front of or behind the gateway.
+
+## Limitations
+
+Read these before relying on it.
+
+**Detection is heuristic.**
+- Redaction is pattern matching. It will miss secrets that are split, spaced out, encoded (base64, URL-encoding) or in formats it has no detector for, and it does not find names, street addresses, non-US phone numbers or IPv6 addresses. A phone number written as ten bare digits is not matched.
+- It also has false positives: a Luhn-valid 13-19 digit number that is not a card (some order or timestamp values), or `token: <any 6+ character word>` is redacted. Redacting arguments can break a tool that legitimately needs the original value; it receives the placeholder.
+- Injection scoring looks for English phrases and a few structural tricks. Paraphrases, other languages, encoded payloads and attacks spread across separate tool calls are not caught, and benign text that quotes an attack (a security article, for instance) can be flagged. A low score is not evidence of safety.
+
+**Coverage gaps.**
+- Injection scoring applies to `tools/call` results, and only to `text` content items and embedded resource text. `structuredContent`, images and audio are redacted (strings only) but not scored. Results of other allowed methods (`resources/read`, `prompts/get`) are redacted but not scored.
+- Tool names and descriptions in `tools/list` are filtered by name but not scanned, so a poisoned description from a trusted upstream is passed through.
+- The `GET` server-to-client stream and `DELETE` are relayed without inspection, as are client responses to server-initiated requests. That includes any event a server replays on a resumed `GET` stream (`Last-Event-ID`): those replays are **not** redacted or scored. If your upstream supports resumability, treat this as a bypass and consider blocking `GET` at the network layer.
+- `Mcp-Session-Id` is passed through but not bound to the authenticated client, so a client that learns another client's session id can present it. Use upstreams whose session ids are unguessable, and do not share them.
+
+**Operations.**
+- No TLS: terminate it in front of the gateway. Tokens and client secrets cross whatever link you give it.
+- No token revocation list; use a short `token_ttl_seconds`. One signing key and no rotation procedure beyond replacing the key file, which invalidates every outstanding token.
+- The token endpoint has no lockout or throttling for repeated bad secrets, and the tool-call rate limiter is in memory and per process (it resets on restart and is not shared between replicas).
+- `/metrics` and `/healthz` are unauthenticated.
+- JSON key order inside rewritten requests and results is not preserved (keys come out sorted), and `<`, `>` and `&` are written unescaped. Both are valid JSON.
+- Upstream HTTP redirects are not followed.
+- The Streamable HTTP and MCP details here follow the 2025 revisions of the specification as I understand them. The gateway has been tested against the bundled demo server and unit-level stubs, not against a range of real MCP servers or clients.
+- This has not been security reviewed or load tested. The only performance numbers below are microbenchmarks.
