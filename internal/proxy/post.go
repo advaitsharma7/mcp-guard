@@ -18,6 +18,7 @@ type call struct {
 	method  string
 	tool    string // set for tools/call
 	started time.Time
+	logged  bool
 	// argsHash identifies the redacted arguments of a tools/call.
 	argsHash      string
 	reqRedactions detect.Findings
@@ -36,6 +37,11 @@ type exchange struct {
 	up      upstream
 	reqID   string
 	pending map[string]*call
+	// calls lists every forwarded message, requests and notifications alike,
+	// so each gets exactly one audit record.
+	calls []*call
+	// status is the upstream's HTTP status once known.
+	status int
 	// local holds error responses the gateway generated for requests it did
 	// not forward. They are merged into whatever the upstream answers.
 	local []jsonrpc.Message
@@ -52,6 +58,7 @@ const (
 func (p *Proxy) handlePost(w http.ResponseWriter, r *http.Request, up upstream, pr *principal, reqID string) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, p.Config.MaxBodyBytes))
 	if err != nil {
+		p.auditDenied(reqID, up.name, pr.ClientID, reasonInvalidRequest)
 		writeRPCError(w, http.StatusRequestEntityTooLarge, nil, jsonrpc.CodeInvalidRequest, "request body too large")
 		return
 	}
@@ -61,6 +68,7 @@ func (p *Proxy) handlePost(w http.ResponseWriter, r *http.Request, up upstream, 
 		if e, ok := perr.(*jsonrpc.Error); ok {
 			code = e.Code
 		}
+		p.auditDenied(reqID, up.name, pr.ClientID, reasonInvalidRequest)
 		writeRPCError(w, http.StatusBadRequest, nil, code, perr.Error())
 		return
 	}
@@ -88,15 +96,19 @@ func (p *Proxy) handlePost(w http.ResponseWriter, r *http.Request, up upstream, 
 	}
 	req, err := p.newUpstreamRequest(r.Context(), r, up, bytes.NewReader(out))
 	if err != nil {
+		ex.finishAll(http.StatusBadGateway, reasonUpstreamError)
 		p.badGateway(w, err)
 		return
 	}
 	resp, err := p.Client.Do(req)
 	if err != nil {
+		ex.finishAll(http.StatusBadGateway, reasonUpstreamError)
 		p.badGateway(w, err)
 		return
 	}
 	defer resp.Body.Close()
+	ex.status = resp.StatusCode
+	defer func() { ex.finishAll(ex.status, "") }()
 	ex.relay(w, resp, batch)
 }
 
@@ -106,20 +118,28 @@ func (ex *exchange) admit(m *jsonrpc.Message) bool {
 	if m.IsResponse() {
 		return true // the client answering a server-initiated request
 	}
+	c := &call{method: m.Method, started: time.Now()}
 	if !ex.pr.Client.AllowsMethod(m.Method) {
-		ex.reject(m, jsonrpc.CodeForbidden, msgMethodForbidden)
+		ex.refuse(m, c, jsonrpc.CodeForbidden, msgMethodForbidden, reasonMethodDenied)
 		return false
 	}
-	c := &call{method: m.Method, started: time.Now()}
-	if m.Method == "tools/call" {
-		if !ex.admitToolCall(m, c) {
-			return false
-		}
+	if m.Method == "tools/call" && !ex.admitToolCall(m, c) {
+		return false
 	}
 	if m.IsRequest() {
 		ex.pending[m.IDKey()] = c
 	}
+	ex.calls = append(ex.calls, c)
 	return true
+}
+
+// refuse drops a message and records the denial. A request gets an error
+// response; a notification has no id to answer, so it just disappears.
+func (ex *exchange) refuse(m *jsonrpc.Message, c *call, code int, message, reason string) {
+	if m.IsRequest() {
+		ex.local = append(ex.local, jsonrpc.NewErrorResponse(m.ID, code, message))
+	}
+	ex.deny(m, c, reason)
 }
 
 // toolCallParams are the parts of tools/call params the gateway reads.
@@ -132,16 +152,16 @@ type toolCallParams struct {
 func (ex *exchange) admitToolCall(m *jsonrpc.Message, c *call) bool {
 	var params toolCallParams
 	if err := json.Unmarshal(m.Params, &params); err != nil || params.Name == "" {
-		ex.reject(m, jsonrpc.CodeInvalidParams, "tools/call requires params.name")
+		ex.refuse(m, c, jsonrpc.CodeInvalidParams, "tools/call requires params.name", reasonInvalidParams)
 		return false
 	}
 	c.tool = params.Name
 	if !ex.pr.Scopes.Allows(ex.up.name, params.Name) {
-		ex.reject(m, jsonrpc.CodeForbidden, msgToolForbidden)
+		ex.refuse(m, c, jsonrpc.CodeForbidden, msgToolForbidden, reasonToolDenied)
 		return false
 	}
 	if ex.p.Limiter != nil && !ex.p.Limiter.Allow(ex.pr.ClientID) {
-		ex.reject(m, jsonrpc.CodeRateLimited, msgRateLimited)
+		ex.refuse(m, c, jsonrpc.CodeRateLimited, msgRateLimited, reasonRateLimited)
 		return false
 	}
 	return ex.redactArguments(m, c)
@@ -155,7 +175,7 @@ func (ex *exchange) redactArguments(m *jsonrpc.Message, c *call) bool {
 	v, err := jsonrpc.DecodeValue(m.Params)
 	params, ok := v.(map[string]any)
 	if err != nil || !ok {
-		ex.reject(m, jsonrpc.CodeInvalidParams, "tools/call params must be an object")
+		ex.refuse(m, c, jsonrpc.CodeInvalidParams, "tools/call params must be an object", reasonInvalidParams)
 		return false
 	}
 	args, present := params["arguments"]
@@ -166,7 +186,7 @@ func (ex *exchange) redactArguments(m *jsonrpc.Message, c *call) bool {
 	params["arguments"] = redacted
 	raw, err := jsonrpc.Marshal(params)
 	if err != nil {
-		ex.reject(m, jsonrpc.CodeInternalError, "could not encode tool arguments")
+		ex.refuse(m, c, jsonrpc.CodeInternalError, "could not encode tool arguments", reasonInvalidParams)
 		return false
 	}
 	m.Params = raw
@@ -175,14 +195,6 @@ func (ex *exchange) redactArguments(m *jsonrpc.Message, c *call) bool {
 		c.argsHash = audit.HashBytes(argsRaw)
 	}
 	return true
-}
-
-// reject drops a message. A request gets an error response; a notification
-// has no id to answer, so it just disappears.
-func (ex *exchange) reject(m *jsonrpc.Message, code int, message string) {
-	if m.IsRequest() {
-		ex.local = append(ex.local, jsonrpc.NewErrorResponse(m.ID, code, message))
-	}
 }
 
 // respondLocally answers without contacting the upstream: the gateway's own

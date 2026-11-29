@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
@@ -13,10 +14,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/advaitsharma7/mcp-guard/internal/audit"
 	"github.com/advaitsharma7/mcp-guard/internal/config"
 	"github.com/advaitsharma7/mcp-guard/internal/demo"
 	"github.com/advaitsharma7/mcp-guard/internal/detect"
 	"github.com/advaitsharma7/mcp-guard/internal/inject"
+	"github.com/advaitsharma7/mcp-guard/internal/metrics"
 	"github.com/advaitsharma7/mcp-guard/internal/ratelimit"
 	"github.com/advaitsharma7/mcp-guard/internal/token"
 )
@@ -30,9 +33,12 @@ type env struct {
 	demo     *demo.Server
 	tokens   *token.Server
 
-	mu    sync.Mutex
-	calls []string // tool names that reached the upstream
-	args  []json.RawMessage
+	mu      sync.Mutex
+	calls   []string // tool names that reached the upstream
+	args    []json.RawMessage
+	audit   *syncBuffer
+	metrics *metrics.Registry
+
 	// upstreamAuth records the Authorization header the upstream saw.
 	upstreamAuth []string
 }
@@ -89,6 +95,8 @@ func newEnv(t *testing.T, o envOptions) *env {
 	_, priv, _ := ed25519.GenerateKey(nil)
 	e.tokens = token.NewServer(cfg, priv)
 
+	e.audit = &syncBuffer{}
+	e.metrics = metrics.NewRegistry()
 	red, err := detect.New(detect.Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -97,6 +105,8 @@ func newEnv(t *testing.T, o envOptions) *env {
 		Config: cfg, Verifier: e.tokens.Verifier(), Redactor: red,
 		Guard:   inject.Guard{Mode: inject.Mode(cfg.Injection.Mode), Threshold: cfg.Injection.Threshold},
 		Limiter: o.limiter,
+		Audit:   audit.NewLogger(e.audit),
+		Metrics: e.metrics,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -204,4 +214,57 @@ func (e *env) upstreamArgs() []string {
 		out[i] = string(a)
 	}
 	return out
+}
+
+// syncBuffer is a concurrency-safe buffer for the audit log.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// auditEntries waits until at least n records exist and returns them all.
+// Records for notifications are written just after the response, so a short
+// poll is needed.
+func (e *env) auditEntries(n int) []audit.Entry {
+	e.t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		var entries []audit.Entry
+		for _, line := range strings.Split(strings.TrimSpace(e.audit.String()), "\n") {
+			if line == "" {
+				continue
+			}
+			var en audit.Entry
+			if err := json.Unmarshal([]byte(line), &en); err != nil {
+				e.t.Fatalf("bad audit line %q: %v", line, err)
+			}
+			entries = append(entries, en)
+		}
+		if len(entries) >= n || time.Now().After(deadline) {
+			if len(entries) < n {
+				e.t.Fatalf("got %d audit entries, want %d:\n%s", len(entries), n, e.audit.String())
+			}
+			return entries
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// metricsText renders the current metrics.
+func (e *env) metricsText() string {
+	w := httptest.NewRecorder()
+	e.metrics.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
+	return w.Body.String()
 }

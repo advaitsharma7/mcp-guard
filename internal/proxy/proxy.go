@@ -116,6 +116,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	pr, err := authenticate(r, p.Verifier, p.Config)
 	if err != nil {
+		p.auditDenied(reqID, name, "", authFailureReason(err))
 		w.Header().Set("WWW-Authenticate", challenge(err))
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
@@ -124,6 +125,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// so callers cannot enumerate upstream names.
 	up, known := p.upstreams[name]
 	if !known || !pr.Scopes.CoversUpstream(name) {
+		p.auditDenied(reqID, name, pr.ClientID, reasonNoUpstreamAcc)
 		w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_scope"`)
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return

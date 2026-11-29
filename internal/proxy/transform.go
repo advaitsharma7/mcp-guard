@@ -23,21 +23,27 @@ func (ex *exchange) transform(m jsonrpc.Message) (jsonrpc.Message, bool) {
 		return m, false
 	}
 	c.responded = true
+	out := ex.rewriteResponse(m, c)
+	ex.finish(c, ex.status, "")
+	return out, true
+}
+
+func (ex *exchange) rewriteResponse(m jsonrpc.Message, c *call) jsonrpc.Message {
 	if m.Error != nil {
-		return ex.redactError(m, c), true
+		return ex.redactError(m, c)
 	}
 	switch c.method {
 	case "tools/list":
-		return ex.filterToolList(m), true
+		return ex.filterToolList(m)
 	case "tools/call":
-		return ex.screenToolResult(m, c), true
+		return ex.screenToolResult(m, c)
 	case "initialize", "ping":
-		return m, true
+		return m
 	default:
 		// Other methods only reach here when a client's allowlist opts in
 		// (resources/read, prompts/get, ...). Redact them; injection scoring
 		// is limited to tool results.
-		return ex.redactResult(m, c), true
+		return ex.redactResult(m, c)
 	}
 }
 
