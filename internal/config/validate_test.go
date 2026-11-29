@@ -14,7 +14,7 @@ func parseJSON(t *testing.T, s string) (*Config, error) {
 const (
 	hash        = `"client_secret_sha256":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"`
 	clientsOK   = `"clients":[{"client_id":"agent",` + hash + `,"scopes":["tools:demo/*"]}]`
-	upstreamOK0 = `"upstreams":{"demo":{"url":"http://127.0.0.1:9000/mcp"}}`
+	upstreamOK0 = `"upstreams":{"demo":{"url":"http://127.0.0.1:9000/mcp"}},"audit":{"path":"-"}`
 	upstreamOK  = upstreamOK0 + `,` + clientsOK
 )
 
@@ -71,7 +71,7 @@ func TestAllProblemsAreReportedTogether(t *testing.T) {
 }
 
 func TestUpstreamValidation(t *testing.T) {
-	const head = `{"issuer":"http://x","signing_key_path":"k.pem",` + clientsOK + `,"upstreams":`
+	const head = `{"issuer":"http://x","signing_key_path":"k.pem","audit":{"path":"-"},` + clientsOK + `,"upstreams":`
 	tests := []struct {
 		name, ups, wantErr string
 	}{
@@ -100,7 +100,7 @@ func TestUpstreamValidation(t *testing.T) {
 
 func TestUpstreamBearerResolution(t *testing.T) {
 	t.Setenv("MCPG_TEST_TOKEN", "from-env")
-	cfg, err := parseJSON(t, `{"issuer":"http://x","signing_key_path":"k.pem",`+clientsOK+`,"upstreams":{
+	cfg, err := parseJSON(t, `{"issuer":"http://x","signing_key_path":"k.pem","audit":{"path":"-"},`+clientsOK+`,"upstreams":{
 		"a":{"url":"http://h/mcp","bearer_token_env":"MCPG_TEST_TOKEN"},
 		"b":{"url":"http://h/mcp","bearer_token":"static"},
 		"c":{"url":"http://h/mcp"}}}`)
@@ -137,6 +137,36 @@ func TestClientValidation(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := parseJSON(t, head+tc.clients+`}`)
+			switch {
+			case tc.wantErr == "" && err != nil:
+				t.Errorf("unexpected error: %v", err)
+			case tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)):
+				t.Errorf("error %v does not mention %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestPolicyValidation(t *testing.T) {
+	const head = `{"issuer":"http://x","signing_key_path":"k.pem",` + upstreamOK + `,`
+	tests := []struct {
+		name, extra, wantErr string
+	}{
+		{"unknown detector", `"detectors":{"enable":["nope"]}`, "unknown detector"},
+		{"known detectors", `"detectors":{"enable":["ipv4"],"disable":["email"]}`, ""},
+		{"bad injection mode", `"injection":{"mode":"panic"}`, "injection.mode"},
+		{"block mode", `"injection":{"mode":"block","threshold":3}`, ""},
+		{"negative threshold", `"injection":{"threshold":-1}`, "injection.threshold"},
+		{"negative rate", `"rate_limit":{"requests_per_second":-1,"burst":1}`, "must not be negative"},
+		{"rate without burst", `"rate_limit":{"requests_per_second":5}`, "set together"},
+		{"burst without rate", `"rate_limit":{"burst":5}`, "set together"},
+		{"rate ok", `"rate_limit":{"requests_per_second":5,"burst":10}`, ""},
+		{"audit file", `"audit":{"path":"audit.jsonl","fsync":true}`, ""},
+		{"empty audit path", `"audit":{"path":""}`, "audit.path"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := parseJSON(t, head+tc.extra+`}`)
 			switch {
 			case tc.wantErr == "" && err != nil:
 				t.Errorf("unexpected error: %v", err)

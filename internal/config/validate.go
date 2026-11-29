@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/advaitsharma7/mcp-guard/internal/detect"
 	"github.com/advaitsharma7/mcp-guard/internal/scope"
 )
 
@@ -26,6 +27,7 @@ func (c *Config) validate() error {
 	c.validateServer(add)
 	c.validateUpstreams(add)
 	c.validateClients(add)
+	c.validatePolicies(add)
 	return errors.Join(errs...)
 }
 
@@ -111,5 +113,27 @@ func (c *Config) validateClients(add func(string, ...any)) {
 				add("%s.allowed_methods: %q is not a useful method pattern", where, m)
 			}
 		}
+	}
+}
+
+func (c *Config) validatePolicies(add func(string, ...any)) {
+	if _, err := detect.New(detect.Options{Enable: c.Detectors.Enable, Disable: c.Detectors.Disable}); err != nil {
+		add("detectors: %v", err)
+	}
+	if c.Injection.Mode != "flag" && c.Injection.Mode != "block" {
+		add("injection.mode: must be \"flag\" or \"block\", got %q", c.Injection.Mode)
+	}
+	if c.Injection.Threshold < 1 {
+		add("injection.threshold: must be at least 1, got %d", c.Injection.Threshold)
+	}
+	rl := c.RateLimit
+	switch {
+	case rl.RequestsPerSecond < 0 || rl.Burst < 0:
+		add("rate_limit: values must not be negative")
+	case (rl.RequestsPerSecond > 0) != (rl.Burst > 0):
+		add("rate_limit: requests_per_second and burst must be set together (or both left at 0 to disable)")
+	}
+	if c.Audit.Path == "" {
+		add("audit.path: required (a file path, or \"-\" for standard output)")
 	}
 }
