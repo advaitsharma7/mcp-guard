@@ -6,8 +6,11 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/advaitsharma7/mcp-guard/internal/jsonrpc"
+	"github.com/advaitsharma7/mcp-guard/internal/sse"
 )
 
 const (
@@ -64,7 +67,7 @@ func (s *Server) handlePost(w http.ResponseWriter, r *http.Request) {
 		if e, ok := perr.(*jsonrpc.Error); ok {
 			code = e.Code
 		}
-		s.reply(w, []jsonrpc.Message{jsonrpc.NewErrorResponse(nil, code, perr.Error())}, false, http.StatusBadRequest)
+		s.reply(w, r, []jsonrpc.Message{jsonrpc.NewErrorResponse(nil, code, perr.Error())}, false, http.StatusBadRequest)
 		return
 	}
 
@@ -78,7 +81,7 @@ func (s *Server) handlePost(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusAccepted)
 		return
 	}
-	s.reply(w, responses, batch, http.StatusOK)
+	s.reply(w, r, responses, batch, http.StatusOK)
 }
 
 // dispatch answers one request.
@@ -121,8 +124,13 @@ func result(req *jsonrpc.Message, v any) jsonrpc.Message {
 	return jsonrpc.Message{JSONRPC: jsonrpc.Version, ID: req.ID, Result: raw}
 }
 
-// reply writes responses as one JSON body.
-func (s *Server) reply(w http.ResponseWriter, responses []jsonrpc.Message, batch bool, status int) {
+// reply writes responses as a stream when the server is in SSE mode and the
+// client accepts it, and as one JSON body otherwise.
+func (s *Server) reply(w http.ResponseWriter, r *http.Request, responses []jsonrpc.Message, batch bool, status int) {
+	if s.SSE && status == http.StatusOK && strings.Contains(r.Header.Get("Accept"), "text/event-stream") {
+		s.replySSE(w, responses)
+		return
+	}
 	var payload any = responses[0]
 	if batch {
 		payload = responses
@@ -131,4 +139,33 @@ func (s *Server) reply(w http.ResponseWriter, responses []jsonrpc.Message, batch
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_, _ = w.Write(body)
+}
+
+// replySSE answers with an event stream: a progress-style log notification
+// first, as a real server might send while working, then each response.
+func (s *Server) replySSE(w http.ResponseWriter, responses []jsonrpc.Message) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.WriteHeader(http.StatusOK)
+	flusher, _ := w.(http.Flusher)
+
+	note, _ := jsonrpc.Marshal(map[string]any{
+		"jsonrpc": jsonrpc.Version,
+		"method":  "notifications/message",
+		"params":  map[string]any{"level": "info", "data": "working"},
+	})
+	events := []sse.Event{{Data: string(note), HasData: true}}
+	for _, resp := range responses {
+		raw, _ := jsonrpc.Marshal(resp)
+		events = append(events, sse.Event{Data: string(raw), HasData: true})
+	}
+	for i, ev := range events {
+		ev.ID = strconv.Itoa(i + 1)
+		if err := ev.Write(w); err != nil {
+			return
+		}
+		if flusher != nil {
+			flusher.Flush()
+		}
+	}
 }
