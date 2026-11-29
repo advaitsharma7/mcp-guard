@@ -66,6 +66,11 @@ func (ex *exchange) relaySSE(w http.ResponseWriter, resp *http.Response) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.WriteHeader(resp.StatusCode)
 	flusher, _ := w.(http.Flusher)
+	if flusher != nil {
+		// Send the headers now: a client waiting for the stream to open must
+		// not have to wait for the first event as well.
+		flusher.Flush()
+	}
 	emit := func(ev *sse.Event) bool {
 		if err := ev.Write(w); err != nil {
 			return false

@@ -80,5 +80,8 @@ func (p *Proxy) relayWithoutBody(w http.ResponseWriter, r *http.Request, up upst
 	copyResponseHeaders(w.Header(), resp.Header)
 	w.WriteHeader(resp.StatusCode)
 	f, _ := w.(http.Flusher)
+	if f != nil {
+		f.Flush() // let the client see the stream open before the first event
+	}
 	_, _ = io.Copy(flushWriter{w, f}, resp.Body)
 }
