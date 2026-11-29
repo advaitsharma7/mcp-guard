@@ -43,3 +43,18 @@ func TestIDKey(t *testing.T) {
 		t.Error("numeric and string ids must not collide")
 	}
 }
+
+func TestErrorDataRoundTrips(t *testing.T) {
+	var m Message
+	raw := `{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"boom","data":{"detail":[1,2]}}}`
+	if err := json.Unmarshal([]byte(raw), &m); err != nil {
+		t.Fatal(err)
+	}
+	out, err := Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(out) != raw {
+		t.Errorf("got  %s\nwant %s", out, raw)
+	}
+}

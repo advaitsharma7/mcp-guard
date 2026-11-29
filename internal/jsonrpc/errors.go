@@ -1,6 +1,9 @@
 package jsonrpc
 
-import "fmt"
+import (
+	"encoding/json"
+	"fmt"
+)
 
 // Version is the only JSON-RPC version MCP speaks.
 const Version = "2.0"
@@ -22,8 +25,9 @@ const (
 
 // Error is the JSON-RPC error object.
 type Error struct {
-	Code    int    `json:"code"`
-	Message string `json:"message"`
+	Code    int             `json:"code"`
+	Message string          `json:"message"`
+	Data    json.RawMessage `json:"data,omitempty"`
 }
 
 func (e *Error) Error() string {
