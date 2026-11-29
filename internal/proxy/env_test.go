@@ -185,3 +185,14 @@ func withBearer(u config.Upstream, bearerValue string) config.Upstream {
 	u.BearerToken = bearerValue
 	return u
 }
+
+// upstreamArgs returns the raw arguments of every tool call the upstream ran.
+func (e *env) upstreamArgs() []string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	out := make([]string, len(e.args))
+	for i, a := range e.args {
+		out[i] = string(a)
+	}
+	return out
+}

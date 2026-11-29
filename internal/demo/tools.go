@@ -46,10 +46,17 @@ func (s *Server) callTool(m *jsonrpc.Message) jsonrpc.Message {
 	if err := json.Unmarshal(m.Params, &p); err != nil || p.Name == "" {
 		return jsonrpc.NewErrorResponse(m.ID, jsonrpc.CodeInvalidParams, "tools/call needs a tool name")
 	}
-	var args map[string]string
+	var raw map[string]any
 	if len(p.Arguments) > 0 {
-		if err := json.Unmarshal(p.Arguments, &args); err != nil {
-			return result(m, textResult("arguments must be an object of strings", true))
+		if err := json.Unmarshal(p.Arguments, &raw); err != nil {
+			return result(m, textResult("arguments must be an object", true))
+		}
+	}
+	// Tools only look at top-level string arguments; anything else is ignored.
+	args := map[string]string{}
+	for k, v := range raw {
+		if s, ok := v.(string); ok {
+			args[k] = s
 		}
 	}
 

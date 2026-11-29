@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/advaitsharma7/mcp-guard/internal/audit"
+	"github.com/advaitsharma7/mcp-guard/internal/detect"
 	"github.com/advaitsharma7/mcp-guard/internal/jsonrpc"
 )
 
@@ -15,6 +17,9 @@ type call struct {
 	method  string
 	tool    string // set for tools/call
 	started time.Time
+	// argsHash identifies the redacted arguments of a tools/call.
+	argsHash      string
+	reqRedactions detect.Findings
 }
 
 // exchange is the state of one POST: who is calling, what is in flight and
@@ -127,6 +132,36 @@ func (ex *exchange) admitToolCall(m *jsonrpc.Message, c *call) bool {
 	if !ex.pr.Scopes.Allows(ex.up.name, params.Name) {
 		ex.reject(m, jsonrpc.CodeForbidden, msgToolForbidden)
 		return false
+	}
+	return ex.redactArguments(m, c)
+}
+
+// redactArguments removes secrets and personal data from the tool arguments
+// before they leave the gateway, and records what was found. The audit hash is
+// taken over the redacted form: a hash of the raw arguments could be used to
+// confirm guesses at low-entropy values such as an SSN or a short password.
+func (ex *exchange) redactArguments(m *jsonrpc.Message, c *call) bool {
+	v, err := jsonrpc.DecodeValue(m.Params)
+	params, ok := v.(map[string]any)
+	if err != nil || !ok {
+		ex.reject(m, jsonrpc.CodeInvalidParams, "tools/call params must be an object")
+		return false
+	}
+	args, present := params["arguments"]
+	if !present {
+		return true
+	}
+	redacted, findings := ex.p.Redactor.Value(args)
+	params["arguments"] = redacted
+	raw, err := jsonrpc.Marshal(params)
+	if err != nil {
+		ex.reject(m, jsonrpc.CodeInternalError, "could not encode tool arguments")
+		return false
+	}
+	m.Params = raw
+	c.reqRedactions = findings
+	if argsRaw, err := jsonrpc.Marshal(redacted); err == nil {
+		c.argsHash = audit.HashBytes(argsRaw)
 	}
 	return true
 }
