@@ -51,7 +51,7 @@ func catalog() []Detector {
 		},
 		{
 			Name:      "credit_card",
-			Pattern:   regexp.MustCompile(`\b(?:\d[ -]?){12,18}\d\b`),
+			Pattern:   regexp.MustCompile(`\b(?:\d{4}[ -]){3}\d{1,7}\b|\b\d{4}[ -]\d{6}[ -]\d{5}\b|\b\d{13,19}\b`),
 			Validate:  plausibleCard,
 			DefaultOn: true,
 		},
