@@ -176,3 +176,12 @@ func TestPolicyValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestBearerFallsBackToStaticTokenWithoutValidation(t *testing.T) {
+	if got := (Upstream{BearerToken: "tok"}).Bearer(); got != "tok" {
+		t.Errorf("Bearer() = %q", got)
+	}
+	if got := (Upstream{}).Bearer(); got != "" {
+		t.Errorf("Bearer() = %q", got)
+	}
+}

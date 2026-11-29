@@ -60,8 +60,15 @@ type Upstream struct {
 	bearer string
 }
 
-// Bearer returns the resolved upstream credential, or "" if there is none.
-func (u Upstream) Bearer() string { return u.bearer }
+// Bearer returns the upstream credential, or "" if there is none. After
+// validation it includes a value read from BearerTokenEnv; a Config built in
+// code without validation falls back to BearerToken.
+func (u Upstream) Bearer() string {
+	if u.bearer != "" {
+		return u.bearer
+	}
+	return u.BearerToken
+}
 
 // Client is an agent allowed to request tokens.
 type Client struct {
