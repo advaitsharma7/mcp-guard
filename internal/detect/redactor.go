@@ -5,6 +5,9 @@ import (
 	"slices"
 )
 
+// genericName is the detector that also governs key-name based redaction.
+const genericName = "generic_secret"
+
 // Options selects detectors on top of each detector's default.
 type Options struct {
 	// Enable turns on detectors that are off by default (such as "ipv4").
@@ -16,6 +19,9 @@ type Options struct {
 // Redactor applies the enabled detectors in catalog order.
 type Redactor struct {
 	active []Detector
+	// keyed is true when generic_secret is on, which also enables
+	// key-name based redaction of JSON values.
+	keyed bool
 }
 
 // Names lists every known detector name in catalog order.
@@ -45,6 +51,7 @@ func New(opts Options) (*Redactor, error) {
 		}
 		if on {
 			r.active = append(r.active, d)
+			r.keyed = r.keyed || d.Name == genericName
 		}
 	}
 	return r, nil

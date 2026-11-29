@@ -68,3 +68,32 @@ func TestValueTopLevelString(t *testing.T) {
 		t.Errorf("got %v", got)
 	}
 }
+
+func TestValueRedactsByKeyName(t *testing.T) {
+	r, _ := New(Options{})
+	in := decode(t, `{"user":"bob","password":"abc","nested":{"api_key":"k","token":"","note":"hi"}}`)
+	want := decode(t, `{"user":"bob","password":"[REDACTED:generic_secret]","nested":{"api_key":"[REDACTED:generic_secret]","token":"","note":"hi"}}`)
+	got, f := r.Value(in)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v\nwant %v", got, want)
+	}
+	if f["generic_secret"] != 2 {
+		t.Errorf("findings = %v", f)
+	}
+}
+
+func TestValueKeyNameRedactionFollowsGenericSetting(t *testing.T) {
+	r, _ := New(Options{Disable: []string{"generic_secret"}})
+	in := decode(t, `{"password":"abc"}`)
+	if got, _ := r.Value(in); !reflect.DeepEqual(got, in) {
+		t.Errorf("redacted with generic_secret disabled: %v", got)
+	}
+}
+
+func TestValueKeyNameIgnoresNonStringsAndSimilarKeys(t *testing.T) {
+	r, _ := New(Options{})
+	in := decode(t, `{"max_tokens":512,"token":{"id":1},"passwords_policy":"strict"}`)
+	if got, _ := r.Value(in); !reflect.DeepEqual(got, in) {
+		t.Errorf("unexpected change: %v", got)
+	}
+}

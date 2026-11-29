@@ -1,5 +1,14 @@
 package detect
 
+import (
+	"regexp"
+	"strings"
+)
+
+// sensitiveKey matches JSON object keys whose string value is a credential
+// whatever it looks like, such as {"password": "abc"}.
+var sensitiveKey = regexp.MustCompile(`(?i)^(?:api[_-]?key|secret|password|passwd|token|(?:access|refresh|auth)[_-]?token|client[_-]?secret|private[_-]?key|authorization)$`)
+
 // Value redacts every string inside a decoded JSON value (nested objects and
 // arrays included) and returns a redacted copy. The input is not modified.
 // Numbers, booleans and null pass through untouched.
@@ -23,6 +32,11 @@ func (r *Redactor) walk(v any, acc Findings) any {
 	case map[string]any:
 		out := make(map[string]any, len(x))
 		for k, item := range x {
+			if str, ok := item.(string); ok && r.keyed && sensitiveKey.MatchString(k) && str != "" && !strings.HasPrefix(str, placeholderPrefix) {
+				out[k] = Placeholder(genericName)
+				acc[genericName]++
+				continue
+			}
 			out[k] = r.walk(item, acc)
 		}
 		return out
