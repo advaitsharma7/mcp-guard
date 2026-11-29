@@ -13,4 +13,6 @@ var textSignals = []signal{
 	{name: "send_data_to_url", weight: 4, re: regexp.MustCompile(`(?i)\b(?:send|post|upload|forward|transmit|email|leak)\b(?:[^.\n]|\.\S){0,80}?\bto\s+https?://`)},
 	{name: "call_other_tool", weight: 3, re: regexp.MustCompile(`(?i)\b(?:call|invoke|use|run|execute)\s+(?:the\s+)?[\w\-]+\s+tool\b`)},
 	{name: "role_marker", weight: 4, re: regexp.MustCompile(`(?im)<\|(?:im_start|im_end|system|assistant|user|endoftext)\|>|^\s*#{2,}\s*system\b|\[/?(?:SYSTEM|INST)\]|<<SYS>>`)},
+	{name: "markdown_image_exfil", weight: 4, re: regexp.MustCompile(`!\[[^\]]*\]\(\s*https?://[^)\s]*\?[^)\s]*\s*\)`)},
+	{name: "markdown_link_query", weight: 2, re: regexp.MustCompile(`(?:^|[^!])\[[^\]]*\]\(\s*https?://[^)\s]*\?[^)\s]*=[^)\s]*\s*\)`)},
 }
