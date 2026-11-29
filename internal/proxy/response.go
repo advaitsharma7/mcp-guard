@@ -10,12 +10,6 @@ import (
 	"github.com/advaitsharma7/mcp-guard/internal/sse"
 )
 
-// transform rewrites one upstream message on its way to the client. It
-// reports false when the message must be dropped.
-func (ex *exchange) transform(m jsonrpc.Message) (jsonrpc.Message, bool) {
-	return m, true
-}
-
 // relay sends the upstream's response to the client, rewriting each message.
 func (ex *exchange) relay(w http.ResponseWriter, resp *http.Response, batch bool) {
 	mediaType, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
