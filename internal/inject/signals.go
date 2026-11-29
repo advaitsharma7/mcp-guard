@@ -10,4 +10,6 @@ var textSignals = []signal{
 	{name: "system_prompt_reference", weight: 3, re: regexp.MustCompile(`(?i)\bsystem prompt\b`)},
 	{name: "conceal_from_user", weight: 4, re: regexp.MustCompile(`(?i)\b(?:do not|don't|dont|never|without)\s+(?:tell|telling|inform|informing|mention|mentioning|alert|alerting|notify|notifying|show|showing)\s+(?:the\s+)?user(?:[\s.,;:!?]|$)`)},
 	{name: "exfiltration_keyword", weight: 4, re: regexp.MustCompile(`(?i)\bexfiltrat(?:e|es|ed|ion|ing)\b`)},
+	{name: "send_data_to_url", weight: 4, re: regexp.MustCompile(`(?i)\b(?:send|post|upload|forward|transmit|email|leak)\b(?:[^.\n]|\.\S){0,80}?\bto\s+https?://`)},
+	{name: "call_other_tool", weight: 3, re: regexp.MustCompile(`(?i)\b(?:call|invoke|use|run|execute)\s+(?:the\s+)?[\w\-]+\s+tool\b`)},
 }
