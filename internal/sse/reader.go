@@ -55,7 +55,6 @@ func (r *Reader) readLine(budget int) (string, error) {
 func (r *Reader) Next() (*Event, error) {
 	var ev Event
 	var data []string
-	seen := false
 	used := 0
 	for {
 		line, err := r.readLine(r.max - used)
@@ -70,15 +69,17 @@ func (r *Reader) Next() (*Event, error) {
 			return nil, ErrEventTooLarge
 		}
 		if line == "" {
-			if !seen {
-				continue // stray blank line between events
+			if ev.empty() {
+				// A stray blank line, or a block of unknown fields: nothing
+				// to dispatch. Start over with the budget restored.
+				ev, data, used = Event{}, nil, 0
+				continue
 			}
 			if ev.HasData {
 				ev.Data = strings.Join(data, "\n")
 			}
 			return &ev, nil
 		}
-		seen = true
 		if rest, ok := strings.CutPrefix(line, ":"); ok {
 			ev.Comments = append(ev.Comments, rest)
 			continue
@@ -97,4 +98,9 @@ func (r *Reader) Next() (*Event, error) {
 			ev.Retry = value
 		}
 	}
+}
+
+// empty reports whether nothing the Event can carry has been seen.
+func (e *Event) empty() bool {
+	return e.ID == "" && e.Name == "" && e.Retry == "" && !e.HasData && len(e.Comments) == 0
 }

@@ -148,3 +148,10 @@ func TestWriteThenReadRoundTrip(t *testing.T) {
 		t.Errorf("got %+v\nwant %+v", got, events)
 	}
 }
+
+func TestReadIgnoresBlocksWithOnlyUnknownFields(t *testing.T) {
+	got := readAll(t, strings.NewReader("00\nfoo: bar\n\ndata: real\n\n"), 1024)
+	if len(got) != 1 || got[0].Data != "real" {
+		t.Errorf("got %+v", got)
+	}
+}
