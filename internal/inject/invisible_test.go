@@ -18,7 +18,7 @@ func TestStrip(t *testing.T) {
 	}{
 		{"clean", "hello world", "hello world", 0},
 		{"zero width space", "he​llo", "hello", 1},
-		{"word joiner and BOM", "a⁠b\ufeffc", "abc", 2},
+		{"word joiner and BOM", "a\u2060b\ufeffc", "abc", 2},
 		{"bidi override", "abc‮def", "abcdef", 1},
 		{"bidi isolate", "⁦x⁩", "x", 2},
 		{"tag block", "hi" + tagged("evil"), "hi", 4},
