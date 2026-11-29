@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"strings"
@@ -137,6 +138,13 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Allow", "GET, POST, DELETE")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	}
+}
+
+// logf reports an operational problem. The gateway has no logger dependency
+// of its own; the standard library's default logger is enough for these rare
+// events and tests can redirect it.
+func (p *Proxy) logf(format string, args ...any) {
+	log.Printf("mcp-guard: "+format, args...)
 }
 
 func (p *Proxy) badGateway(w http.ResponseWriter, err error) {

@@ -4,18 +4,74 @@ import (
 	"bytes"
 	"io"
 	"net/http"
+	"time"
 
 	"github.com/advaitsharma7/mcp-guard/internal/jsonrpc"
 )
 
-// handlePost forwards a JSON-RPC POST to the upstream.
+// call tracks one in-flight request so its response can be matched to it.
+type call struct {
+	method  string
+	started time.Time
+}
+
+// exchange is the state of one POST: who is calling, what is in flight and
+// which responses the gateway produced itself.
+type exchange struct {
+	p       *Proxy
+	pr      *principal
+	up      upstream
+	reqID   string
+	pending map[string]*call
+	// local holds error responses the gateway generated for requests it did
+	// not forward. They are merged into whatever the upstream answers.
+	local []jsonrpc.Message
+}
+
+const (
+	msgMethodForbidden = "forbidden: method not permitted for this client"
+)
+
+// handlePost applies policy to a JSON-RPC POST, forwards what is allowed and
+// relays the upstream's answer.
 func (p *Proxy) handlePost(w http.ResponseWriter, r *http.Request, up upstream, pr *principal, reqID string) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, p.Config.MaxBodyBytes))
 	if err != nil {
 		writeRPCError(w, http.StatusRequestEntityTooLarge, nil, jsonrpc.CodeInvalidRequest, "request body too large")
 		return
 	}
-	req, err := p.newUpstreamRequest(r.Context(), r, up, bytes.NewReader(body))
+	msgs, batch, perr := jsonrpc.ParseBody(body)
+	if perr != nil {
+		code := jsonrpc.CodeParseError
+		if e, ok := perr.(*jsonrpc.Error); ok {
+			code = e.Code
+		}
+		writeRPCError(w, http.StatusBadRequest, nil, code, perr.Error())
+		return
+	}
+
+	ex := &exchange{p: p, pr: pr, up: up, reqID: reqID, pending: map[string]*call{}}
+	var forward []jsonrpc.Message
+	for i := range msgs {
+		if ex.admit(&msgs[i]) {
+			forward = append(forward, msgs[i])
+		}
+	}
+	if len(forward) == 0 {
+		ex.respondLocally(w, batch)
+		return
+	}
+
+	var payload any = forward[0]
+	if batch {
+		payload = forward
+	}
+	out, err := jsonrpc.Marshal(payload)
+	if err != nil {
+		p.badGateway(w, err)
+		return
+	}
+	req, err := p.newUpstreamRequest(r.Context(), r, up, bytes.NewReader(out))
 	if err != nil {
 		p.badGateway(w, err)
 		return
@@ -26,16 +82,56 @@ func (p *Proxy) handlePost(w http.ResponseWriter, r *http.Request, up upstream, 
 		return
 	}
 	defer resp.Body.Close()
-	copyResponseHeaders(w.Header(), resp.Header)
-	w.WriteHeader(resp.StatusCode)
-	f, _ := w.(http.Flusher)
-	_, _ = io.Copy(flushWriter{w, f}, resp.Body)
+	ex.relay(w, resp, batch)
+}
+
+// admit applies request-side policy to one message and records it as pending.
+// It reports whether the message should be forwarded.
+func (ex *exchange) admit(m *jsonrpc.Message) bool {
+	if m.IsResponse() {
+		return true // the client answering a server-initiated request
+	}
+	if !ex.pr.Client.AllowsMethod(m.Method) {
+		ex.reject(m, jsonrpc.CodeForbidden, msgMethodForbidden)
+		return false
+	}
+	if m.IsRequest() {
+		ex.pending[m.IDKey()] = &call{method: m.Method, started: time.Now()}
+	}
+	return true
+}
+
+// reject drops a message. A request gets an error response; a notification
+// has no id to answer, so it just disappears.
+func (ex *exchange) reject(m *jsonrpc.Message, code int, message string) {
+	if m.IsRequest() {
+		ex.local = append(ex.local, jsonrpc.NewErrorResponse(m.ID, code, message))
+	}
+}
+
+// respondLocally answers without contacting the upstream: the gateway's own
+// error responses, or 202 when nothing needed an answer.
+func (ex *exchange) respondLocally(w http.ResponseWriter, batch bool) {
+	if len(ex.local) == 0 {
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
+	writeMessages(w, http.StatusOK, ex.local, batch)
+}
+
+// writeMessages writes responses as one JSON body, as an array for a batch.
+func writeMessages(w http.ResponseWriter, status int, msgs []jsonrpc.Message, batch bool) {
+	var payload any = msgs
+	if !batch && len(msgs) == 1 {
+		payload = msgs[0]
+	}
+	body, _ := jsonrpc.Marshal(payload)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = w.Write(body)
 }
 
 // writeRPCError writes a single JSON-RPC error response with the HTTP status.
 func writeRPCError(w http.ResponseWriter, status int, id []byte, code int, message string) {
-	body, _ := jsonrpc.Marshal(jsonrpc.NewErrorResponse(id, code, message))
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_, _ = w.Write(body)
+	writeMessages(w, status, []jsonrpc.Message{jsonrpc.NewErrorResponse(id, code, message)}, false)
 }
