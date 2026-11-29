@@ -1,6 +1,10 @@
 package inject
 
-import "regexp"
+import (
+	"regexp"
+
+	"github.com/advaitsharma7/mcp-guard/internal/textutil"
+)
 
 // Result is the outcome of scanning one piece of text.
 type Result struct {
@@ -15,6 +19,10 @@ type signal struct {
 	name   string
 	weight int
 	re     *regexp.Regexp
+	// needs lists lower-case substrings of which at least one must appear
+	// (ignoring case) for re to possibly match. It lets the scanner skip the
+	// regular expression on the common case of text with none of them.
+	needs []string
 }
 
 // Weights for signals that come from characters rather than phrases.
@@ -27,7 +35,11 @@ const (
 // Scan scores text. Invisible characters are removed before phrase matching
 // so "ig​nore" cannot dodge a pattern, and text hidden in the Unicode tag
 // block is decoded and scanned as well.
-func Scan(text string) Result {
+func Scan(text string) Result { return scanWith(textSignals, text) }
+
+// scanWith is Scan with the phrase signals passed in, so tests can compare the
+// prefiltered signals against unfiltered ones.
+func scanWith(signals []signal, text string) Result {
 	var res Result
 	add := func(name string, weight int) {
 		res.Signals = append(res.Signals, name)
@@ -59,7 +71,10 @@ func Scan(text string) Result {
 	if hidden := decodeTags(text); hidden != "" {
 		haystack += "\n" + hidden
 	}
-	for _, s := range textSignals {
+	for _, s := range signals {
+		if len(s.needs) > 0 && !textutil.ContainsAnyFold(haystack, s.needs...) {
+			continue
+		}
 		if s.re.MatchString(haystack) {
 			add(s.name, s.weight)
 		}
