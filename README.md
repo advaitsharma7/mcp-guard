@@ -218,3 +218,17 @@ Invisible characters (tag block, U+200B/2060/FEFF, bidi overrides) are always st
 | `mcpguard_upstream_duration_seconds` | histogram, 5 ms to 30 s |
 
 `/metrics` and `/healthz` are unauthenticated. Bind the gateway to a private interface or put them behind your own access control.
+
+## Design decisions and trade-offs
+
+- **Ed25519 JWTs, written by hand.** Verification pins the algorithm to `EdDSA` instead of letting the token header choose, which removes the `alg: none` and HMAC key-confusion classes of bug by construction. Base64url decoding is strict, because a lenient decoder accepts several spellings of the same signature (a bug the fuzz test in this repo found and the code now covers). The cost is maintaining about 150 lines of JWT code instead of importing a library; the module has no dependencies, which was the constraint.
+- **Client credentials only.** Agents are services, so there is no user and no browser. A client's `client_secret` is stored as a SHA-256 hash and compared in constant time. A plain hash is acceptable for high-entropy random secrets; it would not be for human passwords.
+- **Scope intersected with config on every request.** Revocation by editing the config is immediate; the price is that tokens do not carry the full policy.
+- **Deny always wins.** Simple to reason about and to audit; there is no ordering to get wrong.
+- **Route by path (`/mcp/<upstream>`), tool names unchanged.** No `upstream__tool` namespacing, so clients see exactly what the upstream publishes, minus what they may not call.
+- **Responses are matched to requests by JSON-RPC `id`.** That is how the gateway knows a result is a `tools/list` or a `tools/call` without understanding anything else about the session. A response with an unknown id is dropped rather than forwarded unexamined.
+- **Fail closed on what cannot be inspected.** Unparseable SSE data, non-object tool results and invalid upstream JSON are not forwarded.
+- **Redact after scanning.** Injection scoring runs on the text before redaction, so a payload cannot hide behind text the redactor would have replaced.
+- **Heuristics, not a model.** Redaction is regular expressions plus validators (Luhn, SSA ranges, NANP rules) to keep false positives down; injection scoring is a transparent weighted sum. Both are cheap, deterministic and explainable in an audit log, and both have limits (below). Each detector and phrase pattern also carries a cheap prefilter; differential tests and fuzzing check that the prefilters never change a result.
+- **Flag by default, block on request.** Blocking breaks legitimate tool output that merely quotes attack phrases, so the default keeps the data and warns.
+- **No retries or load balancing.** One upstream URL per name. Anything smarter belongs in a dedicated proxy in front of or behind the gateway.
