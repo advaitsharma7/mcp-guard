@@ -26,5 +26,10 @@ func catalog() []Detector {
 			Pattern:   regexp.MustCompile(`\bxox[abprs]-[A-Za-z0-9-]{10,}`),
 			DefaultOn: true,
 		},
+		{
+			Name:      "aws_access_key_id",
+			Pattern:   regexp.MustCompile(`\b(?:AKIA|ASIA|AGPA|AIDA|AROA)[A-Z0-9]{16}\b`),
+			DefaultOn: true,
+		},
 	}
 }
