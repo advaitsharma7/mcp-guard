@@ -11,7 +11,12 @@ func parseJSON(t *testing.T, s string) (*Config, error) {
 	return Parse(strings.NewReader(s))
 }
 
-const upstreamOK = `"upstreams":{"demo":{"url":"http://127.0.0.1:9000/mcp"}}`
+const (
+	hash        = `"client_secret_sha256":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"`
+	clientsOK   = `"clients":[{"client_id":"agent",` + hash + `,"scopes":["tools:demo/*"]}]`
+	upstreamOK0 = `"upstreams":{"demo":{"url":"http://127.0.0.1:9000/mcp"}}`
+	upstreamOK  = upstreamOK0 + `,` + clientsOK
+)
 
 func TestServerValidation(t *testing.T) {
 	const ok = `"issuer":"http://127.0.0.1:8080","signing_key_path":"k.pem",` + upstreamOK
@@ -66,7 +71,7 @@ func TestAllProblemsAreReportedTogether(t *testing.T) {
 }
 
 func TestUpstreamValidation(t *testing.T) {
-	const head = `{"issuer":"http://x","signing_key_path":"k.pem","upstreams":`
+	const head = `{"issuer":"http://x","signing_key_path":"k.pem",` + clientsOK + `,"upstreams":`
 	tests := []struct {
 		name, ups, wantErr string
 	}{
@@ -95,7 +100,7 @@ func TestUpstreamValidation(t *testing.T) {
 
 func TestUpstreamBearerResolution(t *testing.T) {
 	t.Setenv("MCPG_TEST_TOKEN", "from-env")
-	cfg, err := parseJSON(t, `{"issuer":"http://x","signing_key_path":"k.pem","upstreams":{
+	cfg, err := parseJSON(t, `{"issuer":"http://x","signing_key_path":"k.pem",`+clientsOK+`,"upstreams":{
 		"a":{"url":"http://h/mcp","bearer_token_env":"MCPG_TEST_TOKEN"},
 		"b":{"url":"http://h/mcp","bearer_token":"static"},
 		"c":{"url":"http://h/mcp"}}}`)
@@ -108,5 +113,36 @@ func TestUpstreamBearerResolution(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("bearer[%d] = %q, want %q", i, got[i], want[i])
 		}
+	}
+}
+
+func TestClientValidation(t *testing.T) {
+	const head = `{"issuer":"http://x","signing_key_path":"k.pem",` + upstreamOK0 + `,"clients":`
+	const good = `{"client_id":"a",` + hash + `,"scopes":["tools:demo/*"]}`
+	tests := []struct {
+		name, clients, wantErr string
+	}{
+		{"none", `[]`, "at least one client"},
+		{"valid", `[` + good + `]`, ""},
+		{"valid with methods", `[{"client_id":"a",` + hash + `,"scopes":["tools:demo/*"],"allowed_methods":["resources/*"]}]`, ""},
+		{"missing id", `[{` + hash + `,"scopes":["tools:demo/*"]}]`, "client_id: required"},
+		{"duplicate id", `[` + good + `,` + good + `]`, "duplicate client_id"},
+		{"missing hash", `[{"client_id":"a","scopes":["tools:demo/*"]}]`, "client_secret_sha256"},
+		{"short hash", `[{"client_id":"a","client_secret_sha256":"abcd","scopes":["tools:demo/*"]}]`, "client_secret_sha256"},
+		{"non-hex hash", `[{"client_id":"a","client_secret_sha256":"` + strings.Repeat("z", 64) + `","scopes":["tools:demo/*"]}]`, "client_secret_sha256"},
+		{"no scopes", `[{"client_id":"a",` + hash + `}]`, "scopes: at least one"},
+		{"bad scope", `[{"client_id":"a",` + hash + `,"scopes":["demo/*"]}]`, "scopes:"},
+		{"match-all method", `[{"client_id":"a",` + hash + `,"scopes":["tools:demo/*"],"allowed_methods":["*"]}]`, "allowed_methods"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := parseJSON(t, head+tc.clients+`}`)
+			switch {
+			case tc.wantErr == "" && err != nil:
+				t.Errorf("unexpected error: %v", err)
+			case tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)):
+				t.Errorf("error %v does not mention %q", err, tc.wantErr)
+			}
+		})
 	}
 }

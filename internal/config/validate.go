@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
@@ -8,6 +9,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/advaitsharma7/mcp-guard/internal/scope"
 )
 
 // upstreamName is what may appear in /mcp/<name> and in scopes.
@@ -22,6 +25,7 @@ func (c *Config) validate() error {
 
 	c.validateServer(add)
 	c.validateUpstreams(add)
+	c.validateClients(add)
 	return errors.Join(errs...)
 }
 
@@ -74,5 +78,38 @@ func (c *Config) validateUpstreams(add func(string, ...any)) {
 			}
 		}
 		c.Upstreams[name] = u
+	}
+}
+
+func (c *Config) validateClients(add func(string, ...any)) {
+	if len(c.Clients) == 0 {
+		add("clients: at least one client is required")
+	}
+	seen := map[string]bool{}
+	for i, cl := range c.Clients {
+		where := fmt.Sprintf("clients[%d]", i)
+		if cl.ID == "" {
+			add("%s.client_id: required", where)
+		} else {
+			where = fmt.Sprintf("clients[%s]", cl.ID)
+			if seen[cl.ID] {
+				add("%s: duplicate client_id", where)
+			}
+			seen[cl.ID] = true
+		}
+		if b, err := hex.DecodeString(cl.SecretSHA256); err != nil || len(b) != 32 {
+			add("%s.client_secret_sha256: must be 64 hex characters (SHA-256 of the secret)", where)
+		}
+		if len(cl.Scopes) == 0 {
+			add("%s.scopes: at least one scope is required", where)
+		}
+		if _, err := scope.NewSet(cl.Scopes); err != nil {
+			add("%s.scopes: %v", where, err)
+		}
+		for _, m := range cl.AllowedMethods {
+			if strings.TrimSpace(m) == "" || m == "*" {
+				add("%s.allowed_methods: %q is not a useful method pattern", where, m)
+			}
+		}
 	}
 }
