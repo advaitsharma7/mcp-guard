@@ -4,7 +4,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"net"
@@ -149,6 +148,9 @@ func (p *Proxy) logf(format string, args ...any) {
 	log.Printf("mcp-guard: "+format, args...)
 }
 
+// badGateway reports a failed upstream call. The cause is logged but not sent
+// to the client, since it can contain internal addresses.
 func (p *Proxy) badGateway(w http.ResponseWriter, err error) {
-	http.Error(w, fmt.Sprintf("upstream unavailable: %v", errors.Unwrap(err)), http.StatusBadGateway)
+	p.logf("upstream call failed: %v", err)
+	http.Error(w, "upstream unavailable", http.StatusBadGateway)
 }

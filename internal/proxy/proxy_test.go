@@ -117,3 +117,14 @@ func TestUnreachableUpstreamGives502(t *testing.T) {
 		t.Errorf("status = %d", resp.StatusCode)
 	}
 }
+
+func TestBadGatewayDoesNotLeakUpstreamAddress(t *testing.T) {
+	e := newEnv(t, envOptions{})
+	tok := e.admin()
+	addr := strings.TrimPrefix(e.upstream.URL, "http://")
+	e.upstream.Close()
+	body := readBody(t, e.do(tok, pingBody))
+	if strings.Contains(body, addr) || !strings.Contains(body, "upstream unavailable") {
+		t.Errorf("body = %q", body)
+	}
+}
