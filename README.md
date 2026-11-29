@@ -95,3 +95,41 @@ Output from running exactly the commands above (steps 6 and 7, reformatted for r
 In `flag` mode the suspicious text is still delivered (after the warning). Set `"injection": {"mode": "block"}` to withhold it instead. The sample secrets here are fake: the AWS key is the example from AWS's documentation and `example.com` is a reserved domain.
 
 For a fully scripted run of the same steps, see [`examples/quickstart.sh`](examples/quickstart.sh).
+
+## Configuration reference
+
+One JSON file, decoded strictly: unknown fields are errors and every problem is reported at once. Defaults apply when a field is omitted. See [`examples/`](examples) for three complete configs (quickstart, strict, multi-upstream).
+
+| Field | Default | Meaning |
+|---|---|---|
+| `listen` | `127.0.0.1:8080` | Bind address. `-addr` on the command line overrides it. |
+| `issuer` | required | Public base URL. Becomes the token `iss` and the base of the metadata URLs. |
+| `audience` | `mcp-guard` | The `aud` claim tokens must carry. |
+| `signing_key_path` | required | PEM Ed25519 key from `mcp-guard-keygen`. |
+| `token_ttl_seconds` | `300` | Access token lifetime, 1 to 3600. |
+| `max_body_bytes` | `4194304` | Cap on request bodies, upstream JSON responses and single SSE events. |
+| `upstream_timeout_seconds` | `30` | Wait for upstream response headers. The body (a stream) is not time-limited. |
+| `upstreams.<name>.url` | required | Upstream MCP endpoint. `<name>` (`[a-z0-9_-]`) is the path `/mcp/<name>` and the scope prefix. |
+| `upstreams.<name>.bearer_token_env` | none | Environment variable holding the credential the gateway sends upstream. |
+| `upstreams.<name>.bearer_token` | none | The same, inline. Prefer `bearer_token_env`. Setting both is an error. |
+| `clients[].client_id` | required | Unique id. |
+| `clients[].client_secret_sha256` | required | Hex SHA-256 of the client secret: `printf %s "$SECRET" \| sha256sum`. |
+| `clients[].scopes` | required | Scopes the client may hold (see below). |
+| `clients[].allowed_methods` | see below | JSON-RPC methods the client may send; a trailing `*` is a prefix wildcard. |
+| `detectors.enable` / `.disable` | none | Names to turn on (such as `ipv4`) or off. Unknown names are errors. |
+| `injection.mode` | `flag` | `flag` adds a warning item; `block` withholds the result. |
+| `injection.threshold` | `5` | Score at which a result counts as suspicious. |
+| `rate_limit.requests_per_second`, `.burst` | off | Per-client token bucket on `tools/call`. Set both or neither. |
+| `audit.path` | required | JSON Lines file, or `-` for standard output. |
+| `audit.fsync` | `false` | Flush each record to disk before continuing. |
+
+Default `allowed_methods`: `initialize`, `ping`, `notifications/initialized`, `notifications/cancelled`, `notifications/progress`, `tools/list`, `tools/call`. Resources and prompts are off by default because tool scopes do not cover them; opt in per client (for example `"resources/*"`).
+
+### Scopes
+
+```
+tools:<upstream>/<tool-glob>    allow
+deny:<upstream>/<tool-glob>     deny; always wins over any allow
+```
+
+Both parts are [`path.Match`](https://pkg.go.dev/path#Match) patterns: `tools:github/*`, `tools:github/get_*`, `tools:*/search`, `deny:github/delete_*`. A token's scopes are intersected with the client's configured scopes on every request, so removing a scope from the config takes effect immediately instead of when old tokens expire. Requesting a scope the client does not hold is an `invalid_scope` error, not a silently smaller token.
