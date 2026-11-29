@@ -58,7 +58,7 @@ func (v *Verifier) Verify(raw string) (*Claims, error) {
 	if !ok {
 		return nil, fmt.Errorf("%w: %q", ErrUnknownKey, h.Kid)
 	}
-	sig, err := b64.DecodeString(parts[2])
+	sig, err := b64strict.DecodeString(parts[2])
 	if err != nil || len(sig) != ed25519.SignatureSize {
 		return nil, fmt.Errorf("%w: signature encoding", ErrMalformed)
 	}
@@ -106,7 +106,7 @@ func (v *Verifier) checkClaims(c *Claims) error {
 // decodeSegment decodes one base64url JSON segment, rejecting unknown trailing
 // data so a segment has exactly one meaning.
 func decodeSegment(seg string, v any) error {
-	data, err := b64.DecodeString(seg)
+	data, err := b64strict.DecodeString(seg)
 	if err != nil {
 		return err
 	}

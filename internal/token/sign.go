@@ -12,7 +12,12 @@ const (
 	typJWT   = "at+jwt" // RFC 9068 access token media type
 )
 
-var b64 = base64.RawURLEncoding
+var (
+	b64 = base64.RawURLEncoding
+	// b64strict rejects encodings whose unused trailing bits are non-zero, so
+	// a segment has exactly one valid spelling.
+	b64strict = base64.RawURLEncoding.Strict()
+)
 
 type header struct {
 	Alg string `json:"alg"`
