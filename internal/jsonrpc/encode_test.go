@@ -39,12 +39,3 @@ func TestNewErrorResponse(t *testing.T) {
 		t.Errorf("missing null id: %s", out)
 	}
 }
-
-func TestTruncate(t *testing.T) {
-	if Truncate("short", 10) != "short" {
-		t.Error("short string changed")
-	}
-	if got := Truncate("abcdefghij", 4); got != "abcd..." {
-		t.Errorf("got %q", got)
-	}
-}

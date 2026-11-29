@@ -3,7 +3,6 @@ package jsonrpc
 import (
 	"bytes"
 	"encoding/json"
-	"strings"
 )
 
 // Marshal encodes v without HTML escaping, so rewritten tool text stays
@@ -37,12 +36,4 @@ func NewErrorResponse(id json.RawMessage, code int, message string) Message {
 		id = json.RawMessage("null")
 	}
 	return Message{JSONRPC: Version, ID: id, Error: &Error{Code: code, Message: message}}
-}
-
-// Truncate shortens s for use in log fields and error messages.
-func Truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return strings.ToValidUTF8(s[:n], "") + "..."
 }
