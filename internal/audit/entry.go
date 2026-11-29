@@ -12,18 +12,15 @@ const (
 	EventToken   = "token"
 )
 
-// Decisions recorded for requests.
+// Decisions. Requests are allowed, denied, blocked (result withheld) or
+// flagged (allowed with an injection warning); token requests are granted or
+// denied.
 const (
 	DecisionAllowed = "allowed"
 	DecisionDenied  = "denied"
 	DecisionBlocked = "blocked"
 	DecisionFlagged = "flagged"
-)
-
-// Decisions recorded for token requests.
-const (
 	DecisionGranted = "granted"
-	// DecisionDenied is shared with request decisions.
 )
 
 // Entry is one audit record.
