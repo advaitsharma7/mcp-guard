@@ -18,6 +18,10 @@ type Detector struct {
 	Validate func(string) bool
 	// DefaultOn is false for detectors that are too noisy to enable blindly.
 	DefaultOn bool
+	// Hint is a cheap necessary condition: when it returns false the Pattern
+	// cannot match, so the regular expression is skipped. It must never return
+	// false for text the Pattern would match.
+	Hint func(string) bool
 }
 
 // Placeholder is the replacement text for a match of the named detector.
@@ -46,6 +50,9 @@ func (f Findings) Total() int {
 
 // apply redacts every accepted match in s and reports how many it replaced.
 func (d *Detector) apply(s string) (string, int) {
+	if d.Hint != nil && !d.Hint(s) {
+		return s, 0
+	}
 	locs := d.Pattern.FindAllStringSubmatchIndex(s, -1)
 	if len(locs) == 0 {
 		return s, 0
