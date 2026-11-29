@@ -61,5 +61,11 @@ func catalog() []Detector {
 			Validate:  plausibleSSN,
 			DefaultOn: true,
 		},
+		{
+			Name:      "us_phone",
+			Pattern:   regexp.MustCompile(`(?:\+?1[ .-]?)?(?:\(\d{3}\)[ .-]?|\b\d{3}[ .-])\d{3}[ .-]\d{4}\b`),
+			Validate:  plausiblePhone,
+			DefaultOn: true,
+		},
 	}
 }

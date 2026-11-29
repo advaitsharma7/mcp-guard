@@ -45,3 +45,13 @@ func plausibleSSN(v string) bool {
 	area, group, serial := d[:3], d[3:5], d[5:]
 	return area != "000" && area != "666" && area[0] != '9' && group != "00" && serial != "0000"
 }
+
+// plausiblePhone requires a valid NANP shape: optional leading 1, then an
+// area code and exchange that do not start with 0 or 1.
+func plausiblePhone(v string) bool {
+	d := onlyDigits(v)
+	if len(d) == 11 && d[0] == '1' {
+		d = d[1:]
+	}
+	return len(d) == 10 && d[0] >= '2' && d[3] >= '2'
+}
