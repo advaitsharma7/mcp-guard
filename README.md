@@ -290,3 +290,13 @@ Measured on a 2-vCPU Intel Xeon @ 2.30GHz, Go 1.24.7, linux/amd64, with the `go 
 | Injection scan, text containing an attack | 225 µs | 6.7 MB/s |
 
 Most traffic contains no secrets, which is why each detector has a cheap prefilter that skips its regular expression when the text cannot match. Before the prefilters were added, the clean 1 KB case measured 260 µs and the benign 4 KB scan 1.18 ms on the same machine.
+
+## Roadmap
+
+Next steps, roughly in order of how much they would close the gaps listed above:
+
+1. Inspect the `GET` server stream and server-initiated requests, including replayed events on resume, with the same redaction and scoring as `POST` responses.
+2. Score `structuredContent` and the text of `resources/read` and `prompts/get` results, and scan tool descriptions in `tools/list`.
+3. Bind `Mcp-Session-Id` to the authenticated client and add throttling for failed token requests.
+4. Support multiple signing keys in the JWKS for rotation, and an optional token revocation list.
+5. Serve `/metrics` on a separate listener or behind authentication, and add optional TLS.
