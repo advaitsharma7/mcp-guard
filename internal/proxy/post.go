@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"net/http"
 	"time"
@@ -12,6 +13,7 @@ import (
 // call tracks one in-flight request so its response can be matched to it.
 type call struct {
 	method  string
+	tool    string // set for tools/call
 	started time.Time
 }
 
@@ -30,6 +32,7 @@ type exchange struct {
 
 const (
 	msgMethodForbidden = "forbidden: method not permitted for this client"
+	msgToolForbidden   = "forbidden: tool not permitted for this client"
 )
 
 // handlePost applies policy to a JSON-RPC POST, forwards what is allowed and
@@ -95,8 +98,35 @@ func (ex *exchange) admit(m *jsonrpc.Message) bool {
 		ex.reject(m, jsonrpc.CodeForbidden, msgMethodForbidden)
 		return false
 	}
+	c := &call{method: m.Method, started: time.Now()}
+	if m.Method == "tools/call" {
+		if !ex.admitToolCall(m, c) {
+			return false
+		}
+	}
 	if m.IsRequest() {
-		ex.pending[m.IDKey()] = &call{method: m.Method, started: time.Now()}
+		ex.pending[m.IDKey()] = c
+	}
+	return true
+}
+
+// toolCallParams are the parts of tools/call params the gateway reads.
+type toolCallParams struct {
+	Name      string          `json:"name"`
+	Arguments json.RawMessage `json:"arguments"`
+}
+
+// admitToolCall checks that the client's scopes allow the named tool.
+func (ex *exchange) admitToolCall(m *jsonrpc.Message, c *call) bool {
+	var params toolCallParams
+	if err := json.Unmarshal(m.Params, &params); err != nil || params.Name == "" {
+		ex.reject(m, jsonrpc.CodeInvalidParams, "tools/call requires params.name")
+		return false
+	}
+	c.tool = params.Name
+	if !ex.pr.Scopes.Allows(ex.up.name, params.Name) {
+		ex.reject(m, jsonrpc.CodeForbidden, msgToolForbidden)
+		return false
 	}
 	return true
 }
