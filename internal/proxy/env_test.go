@@ -37,9 +37,11 @@ type env struct {
 }
 
 type envOptions struct {
-	sse     bool
-	mutate  func(*config.Config)
-	limiter func() (rps float64, burst int)
+	sse    bool
+	mutate func(*config.Config)
+	// handler replaces the demo server as the upstream, to test how the
+	// gateway treats misbehaving upstreams.
+	handler http.Handler
 }
 
 func hashSecret(s string) string {
@@ -60,6 +62,10 @@ func newEnv(t *testing.T, o envOptions) *env {
 		e.mu.Lock()
 		e.upstreamAuth = append(e.upstreamAuth, r.Header.Get("Authorization"))
 		e.mu.Unlock()
+		if o.handler != nil {
+			o.handler.ServeHTTP(w, r)
+			return
+		}
 		e.demo.ServeHTTP(w, r)
 	}))
 	t.Cleanup(e.upstream.Close)

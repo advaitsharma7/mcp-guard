@@ -9,6 +9,7 @@ import (
 
 	"github.com/advaitsharma7/mcp-guard/internal/audit"
 	"github.com/advaitsharma7/mcp-guard/internal/detect"
+	"github.com/advaitsharma7/mcp-guard/internal/inject"
 	"github.com/advaitsharma7/mcp-guard/internal/jsonrpc"
 )
 
@@ -20,6 +21,11 @@ type call struct {
 	// argsHash identifies the redacted arguments of a tools/call.
 	argsHash      string
 	reqRedactions detect.Findings
+
+	// Filled in when the response is processed.
+	respRedactions detect.Findings
+	injection      inject.Outcome
+	responded      bool
 }
 
 // exchange is the state of one POST: who is calling, what is in flight and

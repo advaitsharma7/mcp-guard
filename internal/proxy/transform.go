@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"github.com/advaitsharma7/mcp-guard/internal/detect"
 	"github.com/advaitsharma7/mcp-guard/internal/jsonrpc"
 )
 
@@ -21,11 +22,87 @@ func (ex *exchange) transform(m jsonrpc.Message) (jsonrpc.Message, bool) {
 		ex.p.logf("dropping upstream response with unknown id %s", m.IDKey())
 		return m, false
 	}
+	c.responded = true
+	if m.Error != nil {
+		return ex.redactError(m, c), true
+	}
 	switch c.method {
 	case "tools/list":
 		return ex.filterToolList(m), true
+	case "tools/call":
+		return ex.screenToolResult(m, c), true
+	case "initialize", "ping":
+		return m, true
+	default:
+		// Other methods only reach here when a client's allowlist opts in
+		// (resources/read, prompts/get, ...). Redact them; injection scoring
+		// is limited to tool results.
+		return ex.redactResult(m, c), true
 	}
-	return m, true
+}
+
+// redactError redacts an error response's message and data.
+func (ex *exchange) redactError(m jsonrpc.Message, c *call) jsonrpc.Message {
+	findings := detect.Findings{}
+	e := *m.Error
+	e.Message, _ = ex.p.Redactor.String(e.Message)
+	if len(e.Data) > 0 {
+		if v, err := jsonrpc.DecodeValue(e.Data); err == nil {
+			red, f := ex.p.Redactor.Value(v)
+			findings.Merge(f)
+			if raw, err := jsonrpc.Marshal(red); err == nil {
+				e.Data = raw
+			}
+		}
+	}
+	if red, f := ex.p.Redactor.String(m.Error.Message); red != m.Error.Message {
+		findings.Merge(f)
+	}
+	c.respRedactions = findings
+	m.Error = &e
+	return m
+}
+
+// redactResult redacts every string in a result.
+func (ex *exchange) redactResult(m jsonrpc.Message, c *call) jsonrpc.Message {
+	v, err := jsonrpc.DecodeValue(m.Result)
+	if err != nil {
+		return m
+	}
+	red, findings := ex.p.Redactor.Value(v)
+	c.respRedactions = findings
+	if raw, err := jsonrpc.Marshal(red); err == nil {
+		m.Result = raw
+	}
+	return m
+}
+
+// screenToolResult is the response-side core: strip hidden characters, score
+// the text for injection (flagging or withholding it), then redact secrets and
+// PII. Scanning runs before redaction so a payload cannot hide from the
+// scanner behind text the redactor would have replaced.
+func (ex *exchange) screenToolResult(m jsonrpc.Message, c *call) jsonrpc.Message {
+	v, err := jsonrpc.DecodeValue(m.Result)
+	result, ok := v.(map[string]any)
+	if err != nil || !ok {
+		// A tools/call result that is not an object is not valid MCP; do not
+		// forward something that cannot be inspected.
+		return jsonrpc.NewErrorResponse(m.ID, jsonrpc.CodeInternalError, "upstream returned an invalid tool result")
+	}
+	result, c.injection = ex.p.Guard.Process(result)
+	if c.injection.Blocked {
+		raw, _ := jsonrpc.Marshal(result)
+		m.Result = raw
+		return m
+	}
+	red, findings := ex.p.Redactor.Value(result)
+	c.respRedactions = findings
+	raw, err := jsonrpc.Marshal(red)
+	if err != nil {
+		return jsonrpc.NewErrorResponse(m.ID, jsonrpc.CodeInternalError, "could not encode tool result")
+	}
+	m.Result = raw
+	return m
 }
 
 // filterToolList removes tools the client may not call from a tools/list
