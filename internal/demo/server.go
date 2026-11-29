@@ -91,6 +91,8 @@ func (s *Server) dispatch(w http.ResponseWriter, m *jsonrpc.Message) jsonrpc.Mes
 		return result(m, map[string]any{})
 	case "tools/list":
 		return result(m, map[string]any{"tools": toolDefinitions()})
+	case "tools/call":
+		return s.callTool(m)
 	default:
 		return jsonrpc.NewErrorResponse(m.ID, jsonrpc.CodeMethodNotFound, "method not found: "+m.Method)
 	}
