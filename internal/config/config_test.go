@@ -9,7 +9,7 @@ import (
 )
 
 func TestParseAppliesDefaults(t *testing.T) {
-	cfg, err := Parse(strings.NewReader(`{}`))
+	cfg, err := decode(strings.NewReader(`{}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +24,7 @@ func TestParseAppliesDefaults(t *testing.T) {
 }
 
 func TestParseKeepsExplicitValues(t *testing.T) {
-	cfg, err := Parse(strings.NewReader(`{"listen":":9","token_ttl_seconds":60,"injection":{"mode":"block","threshold":8}}`))
+	cfg, err := decode(strings.NewReader(`{"listen":":9","token_ttl_seconds":60,"injection":{"mode":"block","threshold":8}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestParseRejectsUnknownFieldsAndTrailingData(t *testing.T) {
 		"not json":        `listen: :8080`,
 		"wrong type":      `{"token_ttl_seconds":"soon"}`,
 	} {
-		if _, err := Parse(strings.NewReader(in)); err == nil {
+		if _, err := decode(strings.NewReader(in)); err == nil {
 			t.Errorf("%s: expected an error", name)
 		}
 	}

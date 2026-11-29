@@ -138,9 +138,8 @@ func (c *Config) applyDefaults() {
 	}
 }
 
-// Parse decodes a config from r and applies defaults. Unknown fields and
-// trailing data are errors.
-func Parse(r io.Reader) (*Config, error) {
+// decode reads a config from r and applies defaults without validating it.
+func decode(r io.Reader) (*Config, error) {
 	data, err := io.ReadAll(r)
 	if err != nil {
 		return nil, fmt.Errorf("read config: %w", err)
@@ -156,6 +155,19 @@ func Parse(r io.Reader) (*Config, error) {
 	}
 	cfg.applyDefaults()
 	return &cfg, nil
+}
+
+// Parse decodes a config from r, applies defaults and validates it. Unknown
+// fields and trailing data are errors, as is anything validate rejects.
+func Parse(r io.Reader) (*Config, error) {
+	cfg, err := decode(r)
+	if err != nil {
+		return nil, err
+	}
+	if err := cfg.validate(); err != nil {
+		return nil, fmt.Errorf("invalid config: %w", err)
+	}
+	return cfg, nil
 }
 
 // Load reads and parses the config file at path.
